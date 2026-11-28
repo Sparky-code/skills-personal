@@ -84,7 +84,7 @@ enforces all of this.
 | ORM | Prisma for TS servers/CLIs; Drizzle + expo-sqlite on device; raw sqlite3 for Python tools; SQLAlchemy 2 + Alembic for Python services | `data.md` |
 | Web | zod at every boundary; a maintained auth library (never hand-rolled sessions); Resend for email; a pnpm workspace once there are two apps | `web-apps.md` |
 | Mobile | Expo, within one SDK of latest; expo-router; StyleSheet + `tokens.ts` with a drift check | `mobile.md` |
-| Jobs | Safe to re-run, SQLite state, run lock, `--dry-run` and per-run caps, non-zero exit on failure, run records, ntfy alert; launchd plist in `ops/launchd/` | `jobs-and-clis.md` |
+| Jobs | Safe to re-run, SQLite state, run lock, `--dry-run` and per-run caps, non-zero exit on failure, run records, ntfy alert; launchd plist in `ops/launchd/`, or GitHub Actions with state on a `state` branch when the state is small and public | `jobs-and-clis.md` |
 | LLM calls | Only through the Claude CLI (`claude -p`) in one tested wrapper module per project; never an API SDK | `jobs-and-clis.md` |
 | Libraries | ESM, subpath exports, no runtime deps (inject fetch/clock), vendored while private, npm with provenance when public, every export tested and documented | `libraries.md` |
 | Infra | Pinned image tags, secrets via `.env`, healthchecks, named volumes, localhost-bound ports; compose before k3s | `static-prototypes-homelab.md` |

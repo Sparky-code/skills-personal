@@ -42,7 +42,20 @@ The `ts-cli` and `python-cli` templates implement all of this in
 |---|---|
 | On the Mac | **launchd**. The plist lives in the repo at `ops/launchd/`; `ops/launchd/install.sh` installs it. launchd runs a missed job when the Mac wakes. |
 | Always-on homelab services | Docker Compose (`restart: unless-stopped`) |
-| Stateless jobs that can run in the cloud | GitHub Actions `schedule:` (no local state, nothing to persist) |
+| Jobs that must run while the Mac is off, if stateless | GitHub Actions `schedule:` (nothing to persist) |
+| Jobs that must run while the Mac is off, with small public state | GitHub Actions `schedule:` with the SQLite state on a `state` branch (template: `--data schedule=actions`) |
+
+State on a branch (`ops/state.sh`): each run restores the database from a
+SQL dump (`state.sql`) on the `state` branch and commits the new dump after
+the run. It saves even when the run fails, so work already done (posts sent)
+is never repeated, but never after a failed restore. Use it only when the
+state is small (megabytes, not gigabytes) and may be public: anyone who can
+read the repo can read the branch. Never put secrets or personal data in it;
+settings go in Actions secrets and variables. Otherwise use launchd, or
+hosted SQLite (Turso). Schedule a job in one place only: two schedulers keep
+two states and act twice. GitHub may start scheduled runs late, and it
+pauses schedules in public repos after 60 days without activity (the state
+commits count as activity).
 
 Never leave a scheduler definition only in `~/Library/LaunchAgents` or a
 crontab: if it isn't in the repo, it isn't versioned.
@@ -51,9 +64,11 @@ crontab: if it isn't in the repo, it isn't versioned.
 
 - Environment only. Node: `node --env-file-if-exists=.env`. Python:
   `uv run --env-file .env`. The launchd job runs the same command from the
-  repo directory, so it reads the same `.env`.
+  repo directory, so it reads the same `.env`. On Actions, the workflow's
+  `env` maps secrets and variables to the same names.
 - Log to stdout/stderr only. launchd routes them to
-  `~/Library/Logs/<project>/`; compose to `docker logs`. Jobs never manage
+  `~/Library/Logs/<project>/`; compose to `docker logs`; Actions to the
+  run log. Jobs never manage
   log files themselves.
 
 ## Calling Claude (firm)
