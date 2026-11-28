@@ -66,11 +66,18 @@ diff, run the checks, commit (`chore: Update from templates v0.x`).
 1. On a branch, in a terminal, apply only the baseline with the shape that
    fits (or `other`):
    ```bash
-   uvx copier copy gh:Sparky-code/templates . --data layer=baseline --data shape=<shape> -a .copier-answers.baseline.yml
+   uvx copier copy gh:Sparky-code/templates . --data layer=baseline --data shape=<shape> \
+     --data default_branch=<main or master> -a .copier-answers.baseline.yml
    ```
+   Pass the repo's real default branch: CI only runs on pushes to it.
    Copier asks before overwriting each existing file (without a terminal it
-   stops, so an agent should ask the user to run it, or pass `--skip <file>`
-   for files to keep). Keep the project's own README content; merge the rest.
+   stops, so an agent should ask the user to run it, or pass `--overwrite`
+   or `--skip <file>`). Overwriting replaces a file outright, no merge, so
+   diff every replaced file against the last commit before committing and
+   carry over what the project needs: `.gitignore` lines (above all any that
+   keep credentials or key files out of git), `.env.example` settings, and
+   the README and CLAUDE.md content. Check `git status` for files that were
+   ignored before and now show up.
 2. Then move tooling one layer per commit: package manager (pnpm / uv), Biome
    or ruff, hooks, CI. Fix what each step surfaces before the next.
 
