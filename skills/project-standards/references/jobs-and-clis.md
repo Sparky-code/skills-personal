@@ -44,18 +44,60 @@ The `ts-cli` and `python-cli` templates implement all of this in
 | Always-on homelab services | Docker Compose (`restart: unless-stopped`) |
 | Jobs that must run while the Mac is off, if stateless | GitHub Actions `schedule:` (nothing to persist) |
 | Jobs that must run while the Mac is off, with small public state | GitHub Actions `schedule:` with the SQLite state on a `state` branch (template: `--data schedule=actions`) |
+| Jobs that must run while the Mac is off, with private or large state | GitHub Actions `schedule:` with the SQLite state in Cloudflare R2 (template: `--data schedule=actions --data state_backend=r2`) |
 
-State on a branch (`ops/state.sh`): each run restores the database from a
-SQL dump (`state.sql`) on the `state` branch and commits the new dump after
-the run. It saves even when the run fails, so work already done (posts sent)
-is never repeated, but never after a failed restore. Use it only when the
-state is small (megabytes, not gigabytes) and may be public: anyone who can
-read the repo can read the branch. Never put secrets or personal data in it;
-settings go in Actions secrets and variables. Otherwise use launchd, or
-hosted SQLite (Turso). Schedule a job in one place only: two schedulers keep
-two states and act twice. GitHub may start scheduled runs late, and it
-pauses schedules in public repos after 60 days without activity (the state
-commits count as activity).
+Both state backends live in `ops/state.sh` with the same interface
+(`restore <db>` before the run, `save <db>` after it). The workflow saves even
+when the run fails, so work already done (posts sent) is never repeated, but
+never after a failed restore.
+
+State on a branch: each run restores the database from a SQL dump
+(`state.sql`) on the `state` branch and commits the new dump after the run.
+Use it only when the state is small (megabytes, not gigabytes) and may be
+public: anyone who can read the repo can read the branch. Never put secrets
+or personal data in it; settings go in Actions secrets and variables.
+
+State in R2: the database is stored zstd-compressed in a private R2 bucket,
+with the previous version kept as `backup/<key>` so one bad run can be rolled
+back. Use it when the state is private, or too big for a branch (each branch
+save adds a full dump to the repo history forever, and GitHub rejects files
+over 100 MB).
+- Setup: an R2 bucket and an R2 API token with Object Read & Write on it;
+  secrets `R2_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`,
+  *without* the bucket), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and the
+  variable `R2_BUCKET`. The same values go in a git-ignored `.env` for local use.
+- `save` refuses a database that fails `PRAGMA quick_check`. `restore` starts
+  empty only when the object doesn't exist yet (the first run) and fails on
+  any other error. Set `STATE_REQUIRE_EXISTING=1` once the state must never
+  reset: an established job should fail loudly, not start over.
+- Seeding from existing local data: stop the local job first, snapshot with
+  `sqlite3 <db> ".backup <copy>"`, `ops/state.sh save <copy>`, then trigger
+  one run by hand. From then on the bucket is the only copy that is written.
+- R2's free tier (10 GB-month, 1M writes, 10M reads, free egress) covers
+  typical job state many times over.
+- When the state grows past a few hundred MB, partition it (for example one
+  file per day plus a small file of cross-day tables) so a run moves only what
+  it writes, and compact old partitions into compressed archives. Don't let
+  every run download and upload all of history.
+
+Otherwise use launchd, or hosted SQLite (Turso).
+
+**One writer per piece of state.** Schedule a job in one place only: two
+schedulers keep two states and act twice. A job may be split across places
+(for example a cloud job plus a periodic local job that pushes its results)
+only when each part writes its own separate files or objects, which the other
+parts read but never write. A local copy pulled for inspection is read-only:
+never save it back.
+
+GitHub may start scheduled runs late, and it pauses schedules in public repos
+after 60 days without activity (state commits on a branch count; R2 saves make
+no commits, so a public repo with R2 state needs some other activity). Private
+repos aren't paused, but their minutes count against the account's monthly
+allowance (2,000 on the Free plan, shared by all private repos). Each job is
+billed rounded up to the whole minute, and time spent waiting on a rate
+limiter is billed like any other: to save minutes, run independent request
+streams concurrently under their own limits rather than splitting work into
+more jobs.
 
 Never leave a scheduler definition only in `~/Library/LaunchAgents` or a
 crontab: if it isn't in the repo, it isn't versioned.
