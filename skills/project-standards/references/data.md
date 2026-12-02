@@ -60,9 +60,15 @@ copy of the schema.
 - Uploads and blobs go behind a small storage interface: local filesystem in
   development, S3-compatible storage (Cloudflare R2) in production. Never in
   the database, never in git.
+- A scheduled job on GitHub Actions keeps its SQLite file between runs on a
+  `state` branch (small, public) or in R2 (private or large), via
+  `ops/state.sh`; see `jobs-and-clis.md`. The file is still SQLite with
+  numbered migrations: R2 is only where it rests between runs.
 
 ## Backups
 
 - A SQLite database on a long-running server that holds data worth keeping:
   **Litestream** replicating to S3/R2.
+- A job's state in R2: `ops/state.sh save` keeps the previous version as
+  `backup/<key>`; restore it with `ops/state.sh restore <db> backup/<key>`.
 - Hosted databases: rely on the provider's backups, and know how to restore.
