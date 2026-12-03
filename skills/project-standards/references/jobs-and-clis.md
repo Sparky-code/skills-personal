@@ -32,9 +32,19 @@ Every scheduled job:
    a `status` command prints recent runs.
 7. **Alerts on failure** with an ntfy push (`NTFY_URL`; a one-line HTTP POST,
    self-hostable). No URL configured means no alert, not an error.
+8. **Alerts when runs stop** with a dead man's switch, kept with the scheduler
+   rather than in the job: after every run, failed or not, `ops/heartbeat.sh
+   <name>` schedules an ntfy alert, "<name> missed its schedule",
+   `NTFY_DEADMAN_AFTER` ahead (`26h` for a daily job, at most 3 days on
+   ntfy.sh) under a fixed sequence id, replacing the previous run's. A failure
+   alert can't catch a run that never starts (a lost schedule registration, a
+   Mac asleep); this does. The Actions workflow runs it as its last step, the
+   launchd plist after the job; a dry run only logs what it would schedule.
+   Needs ntfy server 2.16 or later; off unless `NTFY_URL` and
+   `NTFY_DEADMAN_AFTER` are set.
 
-The `ts-cli` and `python-cli` templates implement all of this in
-`job.ts` / `job.py`; put the real work in the `run` command.
+The `ts-cli` and `python-cli` templates implement all of this in `job.ts` / `job.py`
+and `ops/` (the dead man's switch from v0.2.1); put the real work in the `run` command.
 
 ## Scheduling
 
@@ -98,6 +108,15 @@ billed rounded up to the whole minute, and time spent waiting on a rate
 limiter is billed like any other: to save minutes, run independent request
 streams concurrently under their own limits rather than splitting work into
 more jobs.
+
+**A schedule is set up only when a run it started has appeared.** A manual
+run proves the job works, not the schedule. GitHub doesn't list the schedules
+it has registered, and a registration can be lost (seen after a GitHub Actions
+incident) while manual runs keep working. After the first cron time,
+`gh api "repos/<owner>/<repo>/actions/runs?event=schedule" --jq .total_count`
+must print 1 or more; if it prints 0, `gh workflow disable` then
+`gh workflow enable` the workflow, or push a change to its file. For launchd,
+check the job's log or `status` after the first calendar time.
 
 Never leave a scheduler definition only in `~/Library/LaunchAgents` or a
 crontab: if it isn't in the repo, it isn't versioned.
