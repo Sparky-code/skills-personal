@@ -32,15 +32,19 @@ Every scheduled job:
    a `status` command prints recent runs.
 7. **Alerts on failure** with an ntfy push (`NTFY_URL`; a one-line HTTP POST,
    self-hostable). No URL configured means no alert, not an error.
-8. **Alerts when runs stop** with a dead man's switch: every run, failed or
-   not, schedules an ntfy alert `NTFY_DEADMAN_AFTER` ahead (an ntfy duration;
-   `26h` for a daily job, at most 3 days on ntfy.sh) under a fixed sequence id,
-   replacing the previous run's. A failure alert can't catch a run that never
-   starts (a lost schedule registration, a Mac asleep); this does. Needs ntfy
-   server 2.16 or later; off unless `NTFY_URL` and `NTFY_DEADMAN_AFTER` are set.
+8. **Alerts when runs stop** with a dead man's switch, kept with the scheduler
+   rather than in the job: after every run, failed or not, `ops/heartbeat.sh
+   <name>` schedules an ntfy alert, "<name> missed its schedule",
+   `NTFY_DEADMAN_AFTER` ahead (`26h` for a daily job, at most 3 days on
+   ntfy.sh) under a fixed sequence id, replacing the previous run's. A failure
+   alert can't catch a run that never starts (a lost schedule registration, a
+   Mac asleep); this does. The Actions workflow runs it as its last step, the
+   launchd plist after the job; a dry run only logs what it would schedule.
+   Needs ntfy server 2.16 or later; off unless `NTFY_URL` and
+   `NTFY_DEADMAN_AFTER` are set.
 
-The `ts-cli` and `python-cli` templates implement all of this (from v0.2.1 for the dead man's switch) in
-`job.ts` / `job.py`; put the real work in the `run` command.
+The `ts-cli` and `python-cli` templates implement all of this in `job.ts` / `job.py`
+and `ops/` (the dead man's switch from v0.2.1); put the real work in the `run` command.
 
 ## Scheduling
 
